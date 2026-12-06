@@ -72,7 +72,7 @@ func execShutdownCommand(shutdownPayload ShutdownPayload) error {
 	}
 
 	target := shutdownPayload.User + "@" + shutdownPayload.IP
-	cmd := exec.Command("tailscale", "ssh", target, cmdString)
+	cmd := exec.Command("ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "BatchMode=yes", target, cmdString)
 
 	err := cmd.Run()
 
