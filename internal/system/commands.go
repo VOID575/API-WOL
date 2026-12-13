@@ -65,13 +65,16 @@ func isMachineReachable(ctx context.Context, ip net.IP) bool {
 
 func execShutdownCommand(shutdownPayload ShutdownPayload) error {
 	var cmdString string
-	if strings.ToLower(shutdownPayload.OS) == "windows" {
-		cmdString = windowsShutdownCommand
+	if strings.ToLower(shutdownPayload.OS) == WINDOWS {
+		cmdString = WINDOWS_SHUTDOWN_COMMAND
 	} else {
-		cmdString = linuxShutdownCommand
+		cmdString = LINUX_SHUTDOWN_COMMAND
 	}
 
 	target := shutdownPayload.User + "@" + shutdownPayload.IP
+
+	// Add the option UserKnownHostsFile=/dev/null to the SSH command to avoid host key verification issues
+	// Example : If you reinstall the target machine using the same tailscale IP address, the host key will change and SSH will refuse to connect.
 	cmd := exec.Command("ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "BatchMode=yes", target, cmdString)
 
 	err := cmd.Run()
