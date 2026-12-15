@@ -1,11 +1,11 @@
 package system
 
 const (
-	Windows = "windows"
-	Linux   = "linux"
+	WINDOWS = "windows"
+	LINUX   = "linux"
 )
 
 const (
-	windowsShutdownCommand = "shutdown /s /t 0 /f"
-	linuxShutdownCommand   = "sudo shutdown -h now"
+	WINDOWS_SHUTDOWN_COMMAND = "shutdown /s /t 0 /f"
+	LINUX_SHUTDOWN_COMMAND   = "sudo shutdown -h now"
 )
