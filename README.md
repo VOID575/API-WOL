@@ -1,4 +1,18 @@
-# API-WOL — Remote Wake-on-LAN & Shutdown API
+<div align="center">
+  <div style="display: flex; align-items: center; justify-content: center; gap: 12px;">
+    <img src="assets/images/icon.png" width="64" alt="API-WOL Logo"/>
+    <h1>API-WOL</h1>
+  </div>
+  <p><b>Remote Wake-on-LAN &amp; Shutdown API. Wake, monitor, and power off machines across your local network safely via Tailscale or LAN.</b></p>
+
+  <!-- Badges -->
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-%2300ADD8.svg?style=flat&logo=go&logoColor=white" alt="Go"></a>
+  <a href="https://gin-gonic.com/"><img src="https://img.shields.io/badge/Gin-%23008ECF.svg?style=flat&logo=gin&logoColor=white" alt="Gin"></a>
+  <a href="https://tailscale.com/"><img src="https://img.shields.io/badge/Tailscale-%23374151.svg?style=flat&logo=tailscale&logoColor=white" alt="Tailscale"></a>
+  <a href="https://github.com/VOID575/API-WOL/releases"><img src="https://img.shields.io/github/v/release/VOID575/API-WOL?style=flat&logo=github&label=Release&color=green" alt="Release"></a>
+</div>
+
+---
 
 A lightweight and fast REST API written in **Go** (using the [Gin](https://github.com/gin-gonic/gin) framework) designed to manage and inspect the power state of remote machines from an API host gateway:
 1. **Remote Wake-up (Wake-on-LAN)** via UDP Magic Packets broadcasted over the local area network.
@@ -434,6 +448,9 @@ curl http://localhost:8080/status/100.85.120.45
 
 ```
 API-WOL/
+├── assets/
+│   └── images/
+│       └── icon.png                # Project logo displayed in README
 ├── cmd/
 │   └── api/
 │       └── main.go                 # Entry point, API_WOL_ADDR config, Gin router setup & HTTP server
