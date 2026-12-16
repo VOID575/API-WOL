@@ -28,6 +28,12 @@ A lightweight and fast REST API written in **Go** (using the [Gin](https://githu
 - [Automated Setup (`install/`)](#automated-setup-install)
   - [First Install (Gateway + Target Machines)](#first-install-gateway--target-machines)
   - [Link Additional Target Machines](#link-additional-target-machines)
+- [How to Use the `install/` Scripts Properly](#how-to-use-the-install-scripts-properly)
+  - [Where to Run the Scripts & Prerequisites](#where-to-run-the-scripts--prerequisites)
+  - [Step 1 — Initialize the API Gateway (`first_install.sh`)](#step-1--initialize-the-api-gateway-first_installsh)
+  - [Step 2 — Link Target Linux Machines (`link.sh`)](#step-2--link-target-linux-machines-linksh)
+  - [Choosing Between `[0] Existing User` and `[1] Create a New User`](#choosing-between-0-existing-user-and-1-create-a-new-user)
+  - [Re-running & Idempotency Notes](#re-running--idempotency-notes)
 - [Manual Target Configuration](#manual-target-configuration)
   - [Linux Targets (OpenSSH & Shutdown Permissions)](#linux-targets-openssh--shutdown-permissions)
   - [Windows Targets](#windows-targets)
@@ -120,6 +126,79 @@ Choose **`[1] Link a target machine`** (or run `bash install/link.sh` directly) 
 4. Copies the gateway's SSH public key to the target user (`ssh-copy-id`, or directly into `~/.ssh/authorized_keys` when creating a new user).
 5. Connects to the target machine over SSH (`ssh -t`) and configures `/etc/sudoers.d/tailscale-shutdown` (`NOPASSWD: /sbin/shutdown, /usr/sbin/shutdown`), validating syntax with `visudo -cf` before installing with `0440` permissions.
 6. Verifies passwordless SSH connectivity (`BatchMode=yes`) and lets you loop to add more machines.
+
+---
+
+## How to Use the `install/` Scripts Properly
+
+### Where to Run the Scripts & Prerequisites
+
+All scripts in [`install/`](install/) are meant to be executed **on the API host gateway** (your Linux server, Raspberry Pi, or Android device running Termux), **not** on the target machines you want to shut down.
+
+Before running `bash install/install.sh`:
+1. **On the Gateway**:
+   - Connect the gateway to your **Tailscale** network (or ensure it is on the same LAN as your target machines).
+   - On Linux, make sure your user has `sudo` privileges (or run as `root`) if `openssh-client` needs to be installed.
+   - Note that on standard Linux distributions, `first_install.sh` installs `openssh-client` automatically, but **does not install Go** for you (unlike Termux, which installs both `openssh` and `golang` via `pkg`). If you want `first_install.sh` to compile `./api-wol` immediately, install Go `1.22+` beforehand.
+2. **On each Target Linux Machine** (before linking it):
+   - **OpenSSH Server (`sshd`)** must be installed, running, and reachable on port `22` from the gateway (`sudo apt install -y openssh-server && sudo systemctl enable --now ssh` on Debian/Ubuntu).
+   - **`sudo`** must be installed on the target machine (`link.sh` aborts if `sudo` is missing).
+   - You must know the credentials of an account on the target machine that has `sudo` or `root` privileges so `link.sh` can write `/etc/sudoers.d/tailscale-shutdown`.
+   - *(Note: `install/link.sh` is for **Linux targets only**. For Windows targets, follow the [Windows Targets](#windows-targets) manual steps.)*
+
+### Step 1 — Initialize the API Gateway (`first_install.sh`)
+
+From the root of the repository on your gateway, launch the interactive menu:
+
+```bash
+cd API-WOL
+bash install/install.sh
+```
+
+Select **`[0]`** (or run `bash install/first_install.sh` directly):
+- The script detects automatically whether it is running on **Termux** or **Linux** (`apt`, `dnf`, or `pacman`).
+- It installs missing dependencies, compiles `./api-wol` if `go` is present, and generates `~/.ssh/id_ed25519` (without a passphrase so the API can run unattended).
+- At the end, it asks:
+  ```text
+  Do you want to link a target Linux machine now? [Y/n]:
+  ```
+  Press **Enter** (or `y`) to immediately chain into `install/link.sh`, or `n` if you want to link machines later.
+
+### Step 2 — Link Target Linux Machines (`link.sh`)
+
+Whenever you want to add a new Linux target machine (or re-verify an existing one), run:
+
+```bash
+bash install/install.sh   # then choose [1]
+# or directly:
+bash install/link.sh
+```
+
+Follow the prompts for each machine:
+1. **Target IP or hostname**: Enter the Tailscale IP (`100.x.y.z`), MagicDNS name, or local LAN IP of the machine you want to shut down.
+2. **User mode (`[0]` or `[1]`)**: Choose whether to use an existing Linux account or create a dedicated one (see below).
+3. **SSH & sudo authentication**: Enter the target account's password when `ssh-copy-id` or `ssh -t` prompts you for it (this is a one-time setup).
+4. **Automatic verification**: At the end of the process, `link.sh` runs a non-interactive test (`BatchMode=yes ... whoami`). You should see:
+   ```text
+   Success! Connected as '<target_user>' on <machine> with shutdown permissions configured.
+   ```
+5. **Link additional machines**: Answer `y` at `Do you want to link another machine? [y/N]:` to configure your next Linux host in the same session, or press **Enter** to exit.
+
+> [!TIP]
+> The `<target_user>` and `<machine>` values you configured here are the exact `"user"` and `"ip"` fields you should send later in your `POST /shutdown` JSON requests.
+
+### Choosing Between `[0] Existing User` and `[1] Create a New User`
+
+| Option | When to Use | What `link.sh` Asks & Does |
+| :--- | :--- | :--- |
+| **`[0]` Existing user** *(default)* | You already have a user account on the target machine (e.g. `valentin`) and want API-WOL to SSH into it. | Prompts for the existing `target_user`, then asks for an `ssh_user` with `sudo`/`root` privileges (press **Enter** to reuse `target_user`). Runs `ssh-copy-id` if passwordless SSH isn't working yet, then installs `/etc/sudoers.d/tailscale-shutdown`. |
+| **`[1]` Create a new user** | You want a dedicated account (e.g. `apiwol`) separate from your personal login user. | Prompts for an existing `ssh_user` with `sudo`/`root` privileges, then the new `target_user` name (lowercase Linux username). Creates the user remotely (`adduser` or `useradd` + `passwd`), installs `~/.ssh/id_ed25519.pub` into its `authorized_keys`, and configures `/etc/sudoers.d/tailscale-shutdown`. |
+
+### Re-running & Idempotency Notes
+
+- **Existing SSH keys are preserved**: Neither `first_install.sh` nor `link.sh` overwrites `~/.ssh/id_ed25519` if it already exists.
+- **No duplicate `authorized_keys` entries**: When creating/configuring a user in mode `[1]`, the script checks with `grep -qF` before appending your public key.
+- **Sudoers file overwrite behavior**: `link.sh` writes `/etc/sudoers.d/tailscale-shutdown` using `install`, meaning it replaces any previous `/etc/sudoers.d/tailscale-shutdown` file on that target machine. If you link **multiple users on the same target machine**, note that only the last linked user will remain in `/etc/sudoers.d/tailscale-shutdown`.
 
 ---
 
@@ -475,7 +554,7 @@ API-WOL/
 
 ---
 
-## 🛠 Troubleshooting & FAQ
+## Troubleshooting & FAQ
 
 ### 1. The target machine doesn't wake up after calling `/wakeonlan`
 - **BIOS/UEFI Configuration**: Verify that *Wake on LAN* (or *Power On By PCI-E Device*) is enabled in the BIOS/UEFI settings.
